@@ -1,4 +1,5 @@
 import os
+import subprocess
 from pathlib import Path
 
 import acoustid
@@ -25,17 +26,47 @@ class FingerprintGenerator:
         os.environ["FPCALC"] = str(self.fpcalc_path)
 
     def generate(self, file_path: str) -> tuple[float, str]:
-        """Создаёт отпечаток аудиофайла и возвращает его длительность и отпечаток."""
+        """Создаёт обычный отпечаток аудиофайла."""
 
-        # Передаём аудиофайл в pyacoustid.
-        # force_fpcalc=True заставляет использовать именно наш fpcalc.exe.
         duration, fingerprint = acoustid.fingerprint_file(
             file_path,
             force_fpcalc=True,
         )
 
-        # Преобразуем отпечаток из байтов в обычную строку.
         if isinstance(fingerprint, bytes):
             fingerprint = fingerprint.decode("utf-8")
+
+        return duration, fingerprint
+
+    def generate_raw(self, file_path: str) -> tuple[float, list[int]]:
+        """Создаёт несжатый отпечаток и возвращает его в виде списка чисел."""
+
+        # Запускаем fpcalc.exe и получаем результат его работы.
+        result = subprocess.run(
+            [str(self.fpcalc_path), "-raw", file_path],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+        # Разделяем результат на отдельные строки.
+        output_lines = result.stdout.strip().splitlines()
+
+        # Извлекаем длительность аудиофайла.
+        duration = float(
+            next(line.split("=", 1)[1] for line in output_lines
+                 if line.startswith("DURATION="))
+        )
+
+        # Извлекаем последовательность чисел отпечатка.
+        fingerprint_string = next(
+            line.split("=", 1)[1] for line in output_lines
+            if line.startswith("FINGERPRINT=")
+        )
+
+        # Преобразуем строку с числами в список целых чисел.
+        fingerprint = [
+            int(value) for value in fingerprint_string.split(",")
+        ]
 
         return duration, fingerprint
