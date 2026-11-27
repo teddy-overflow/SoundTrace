@@ -1,14 +1,27 @@
 import sqlite3
+from pathlib import Path
 
 
 class Database:
     """Управляет подключением к базе данных SQLite."""
 
     def __init__(self, db_path="data/soundtrace.db"):
-        """Создаёт подключение к указанной базе данных."""
+        """Создаёт подключение и подготавливает таблицы базы данных."""
 
-        self.connection = sqlite3.connect(db_path)
+        # Преобразуем путь к базе данных в объект Path.
+        self.db_path = Path(db_path)
+
+        # Создаём родительскую папку, если её ещё нет.
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Подключаемся к базе данных.
+        # Если файла ещё нет, SQLite создаст его автоматически.
+        self.connection = sqlite3.connect(self.db_path)
+
         self.cursor = self.connection.cursor()
+
+        # Автоматически создаём необходимые таблицы.
+        self.create_tables()
 
     def create_tables(self):
         """Создаёт таблицы базы данных, если они ещё не существуют."""
@@ -31,7 +44,9 @@ class Database:
 
         try:
             self.cursor.execute("""
-                INSERT INTO tracks (title, artist, duration, file_path, fingerprint)
+                INSERT INTO tracks (
+                    title, artist, duration, file_path, fingerprint
+                )
                 VALUES (?, ?, ?, ?, ?)
             """, (title, artist, duration, file_path, fingerprint))
 
@@ -43,11 +58,11 @@ class Database:
             return False, "Такой трек уже есть в базе данных."
 
     def get_all_tracks(self):
-            """Возвращает все музыкальные треки из базы данных."""
-    
-            self.cursor.execute("SELECT * FROM tracks")
-    
-            return self.cursor.fetchall()
+        """Возвращает все музыкальные треки из базы данных."""
+
+        self.cursor.execute("SELECT * FROM tracks")
+
+        return self.cursor.fetchall()
 
     def get_track_by_id(self, track_id):
         """Возвращает музыкальный трек по его идентификатору."""
@@ -93,7 +108,3 @@ class Database:
         """Закрывает соединение с базой данных."""
 
         self.connection.close()
-
-    
-
-    
