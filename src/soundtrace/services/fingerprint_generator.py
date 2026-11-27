@@ -43,7 +43,7 @@ class FingerprintGenerator:
 
         # Запускаем fpcalc.exe и получаем результат его работы.
         result = subprocess.run(
-            [str(self.fpcalc_path), "-raw", file_path],
+            [str(self.fpcalc_path), "-length", "600", "-raw", file_path],
             capture_output=True,
             text=True,
             check=True,

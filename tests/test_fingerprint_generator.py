@@ -1,7 +1,10 @@
+
 import math
 import wave
+from unittest.mock import Mock, patch
 
 from soundtrace.services.fingerprint_generator import FingerprintGenerator
+
 
 def create_test_audio(file_path):
     """Создаёт WAV-файл с искусственным звуковым сигналом."""
@@ -24,57 +27,69 @@ def create_test_audio(file_path):
                 )
             )
 
-            audio_data.extend(sample.to_bytes(2, byteorder="little", signed=True))
+            audio_data.extend(
+                sample.to_bytes(2, byteorder="little", signed=True)
+            )
 
         audio_file.writeframes(audio_data)
 
+
 def test_generate_returns_fingerprint(tmp_path):
-    """Проверяет создание акустического отпечатка из WAV-файла."""
+    """Проверяет создание обычного акустического отпечатка."""
 
-    # Создаём путь к временному аудиофайлу.
     audio_file = tmp_path / "test.wav"
-
-    # Генерируем искусственный WAV-файл.
     create_test_audio(audio_file)
 
-    # Создаём генератор акустических отпечатков.
     generator = FingerprintGenerator()
-
-    # Получаем длительность и акустический отпечаток.
     duration, fingerprint = generator.generate(str(audio_file))
 
-    # Проверяем, что длительность положительная.
     assert duration > 0
-
-    # Проверяем, что отпечаток является строкой.
     assert isinstance(fingerprint, str)
-
-    # Проверяем, что отпечаток не пустой.
     assert len(fingerprint) > 0
+
 
 def test_generate_raw_returns_fingerprint(tmp_path):
     """Проверяет создание несжатого акустического отпечатка."""
 
-    # Создаём временный WAV-файл.
     audio_file = tmp_path / "test_raw.wav"
-
-    # Генерируем искусственный звуковой сигнал.
     create_test_audio(audio_file)
 
-    # Создаём генератор отпечатков.
     generator = FingerprintGenerator()
-
-    # Получаем длительность и несжатый отпечаток.
     duration, fingerprint = generator.generate_raw(str(audio_file))
 
-    # Проверяем длительность.
     assert duration > 0
-
-    # Проверяем, что отпечаток является списком.
     assert isinstance(fingerprint, list)
-
-    # Проверяем, что список не пустой.
     assert len(fingerprint) > 0
-
-    # Проверяем, что все элементы списка — целые числа.
     assert all(isinstance(value, int) for value in fingerprint)
+
+
+def test_generate_raw_uses_600_seconds_limit(tmp_path):
+    """Проверяет, что fpcalc обрабатывает аудио длительностью до 600 секунд."""
+
+    generator = FingerprintGenerator()
+    audio_file = tmp_path / "test_long.wav"
+
+    # Подменяем запуск fpcalc, чтобы не запускать настоящую программу.
+    mock_result = Mock()
+    mock_result.stdout = (
+        "DURATION=300.0\n"
+        "FINGERPRINT=123,456,789\n"
+    )
+
+    with patch(
+        "soundtrace.services.fingerprint_generator.subprocess.run",
+        return_value=mock_result,
+    ) as mock_run:
+
+        duration, fingerprint = generator.generate_raw(str(audio_file))
+
+    # Проверяем результат обработки.
+    assert duration == 300.0
+    assert fingerprint == [123, 456, 789]
+
+    # Проверяем, что fpcalc получил ограничение в 600 секунд.
+    command = mock_run.call_args.args[0]
+
+    assert "-length" in command
+    assert command[command.index("-length") + 1] == "600"
+    assert "-raw" in command
