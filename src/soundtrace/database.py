@@ -1,23 +1,53 @@
+
+import os
+import shutil
 import sqlite3
+import sys
 from pathlib import Path
 
 
 class Database:
     """Управляет подключением к базе данных SQLite."""
 
-    def __init__(self, db_path="data/soundtrace.db"):
+    def __init__(self, db_path=None):
         """Создаёт подключение и подготавливает таблицы базы данных."""
 
-        # Преобразуем путь к базе данных в объект Path.
-        self.db_path = Path(db_path)
+        if db_path is not None:
+            # Если путь передан явно, используем его.
+            self.db_path = Path(db_path)
+
+        elif getattr(sys, "frozen", False):
+            # При запуске EXE используем отдельную папку пользователя.
+            app_data = Path(
+                os.environ.get(
+                    "APPDATA",
+                    Path.home() / "AppData" / "Roaming",
+                )
+            )
+
+            app_folder = app_data / "SoundTrace"
+            app_folder.mkdir(parents=True, exist_ok=True)
+
+            self.db_path = app_folder / "soundtrace.db"
+
+            # При первом запуске копируем базу из EXE.
+            bundled_db = (
+                Path(sys._MEIPASS) / "data" / "soundtrace.db"
+            )
+
+            if not self.db_path.exists() and bundled_db.is_file():
+                shutil.copy2(bundled_db, self.db_path)
+
+        else:
+            # При обычном запуске используем базу проекта.
+            project_root = Path(__file__).resolve().parents[2]
+            self.db_path = project_root / "data" / "soundtrace.db"
 
         # Создаём родительскую папку, если её ещё нет.
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Подключаемся к базе данных.
-        # Если файла ещё нет, SQLite создаст его автоматически.
         self.connection = sqlite3.connect(self.db_path)
-
         self.cursor = self.connection.cursor()
 
         # Автоматически создаём необходимые таблицы.
@@ -61,7 +91,6 @@ class Database:
         """Возвращает все музыкальные треки из базы данных."""
 
         self.cursor.execute("SELECT * FROM tracks")
-
         return self.cursor.fetchall()
 
     def get_track_by_id(self, track_id):
